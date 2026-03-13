@@ -22,10 +22,15 @@ echo "======================================================="
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOKS_DIR="$SCRIPT_DIR/hooks"
 
-# Verify hooks exist
+# Verify hooks exist and are executable
 for hook in common.sh session_start.sh user_prompt_submit.sh post_tool_use.sh stop_hook.sh session_end.sh; do
     if [ ! -f "$HOOKS_DIR/$hook" ]; then
         echo "Error: Missing hook script: $HOOKS_DIR/$hook"
+        exit 1
+    fi
+    if [ ! -x "$HOOKS_DIR/$hook" ]; then
+        echo "Error: Hook script is not executable: $HOOKS_DIR/$hook"
+        echo "   Fix with: chmod +x $HOOKS_DIR/$hook"
         exit 1
     fi
 done

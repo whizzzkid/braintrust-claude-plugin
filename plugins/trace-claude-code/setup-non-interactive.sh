@@ -97,24 +97,45 @@ ENV_CONFIG=$(jq -n \
         "BRAINTRUST_CC_DEBUG": $debug
     }')
 
+# Build hooks config from hooks.json with resolved plugin root path
+PLUGIN_ROOT="$HOME/.claude/plugins/marketplaces/braintrust-claude-plugin/plugins/trace-claude-code"
+HOOKS_JSON="$HOOKS_DIR/hooks.json"
+
+if [ ! -f "$HOOKS_JSON" ]; then
+    echo "Error: Missing hooks configuration: $HOOKS_JSON"
+    exit 1
+fi
+
+# Read hooks.json and replace ${CLAUDE_PLUGIN_ROOT} with the actual path
+HOOKS_CONFIG=$(jq --arg root "$PLUGIN_ROOT" \
+    '.hooks | to_entries | map(
+        .value |= map(
+            .hooks |= map(
+                if .command then .command |= gsub("\\$\\{CLAUDE_PLUGIN_ROOT\\}"; $root) else . end
+            )
+        )
+    ) | from_entries' "$HOOKS_JSON")
+
 # Check if settings.local.json exists
 SETTINGS_FILE=".claude/settings.local.json"
 if [ -f "$SETTINGS_FILE" ]; then
     echo "Found existing $SETTINGS_FILE, merging..."
 
-    # Read existing settings and merge
+    # Read existing settings and merge env + hooks
     EXISTING=$(cat "$SETTINGS_FILE")
 
     UPDATED=$(echo "$EXISTING" | jq \
         --argjson env "$ENV_CONFIG" \
-        '.env = (.env // {}) + $env')
+        --argjson hooks "$HOOKS_CONFIG" \
+        '.env = (.env // {}) + $env | .hooks = (.hooks // {}) + $hooks')
 
     echo "$UPDATED" > "$SETTINGS_FILE"
 else
     # Create new settings file
     jq -n \
         --argjson env "$ENV_CONFIG" \
-        '{env: $env}' > "$SETTINGS_FILE"
+        --argjson hooks "$HOOKS_CONFIG" \
+        '{env: $env, hooks: $hooks}' > "$SETTINGS_FILE"
 fi
 
 echo "Configuration saved to: $SETTINGS_FILE"
